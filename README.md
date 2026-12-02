@@ -192,6 +192,7 @@ hide it from dashboards, set `internal: true` on it.
 | Log message | Meaning and usual cause |
 | --- | --- |
 | `Handshake timeout, retrying until the unit answers` | The unit has never answered. Check that both pins have `inverted: true`, that TX and RX are not swapped, that the level shifter is powered, and that the logger is not using the same UART. |
+| `Unit not answering, sending wake-up sequence (19 s)` | After 3 unanswered handshake requests the component sends a wake-up sequence that some units, such as ducted models, need before they answer. It repeats while the unit stays silent. If the link comes up afterwards, your unit needs it, and it costs about 20 s at each boot. |
 | `Init1 response mismatch` / `Init2 response mismatch` | Something answered, but not with the expected reply. Usually a wiring or inversion problem on one line. |
 | `No response from unit` | A single request went unanswered. Occasional occurrences are harmless; the request is retried on the next cycle. |
 | `Link lost after 5 unanswered requests, restarting handshake` | The unit stopped answering, typically because it lost power. The component recovers by itself once the unit is back. |

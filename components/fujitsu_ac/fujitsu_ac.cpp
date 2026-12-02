@@ -1,5 +1,11 @@
 #include "fujitsu_ac.h"
+#include "esphome/core/defines.h"
 #include "esphome/core/log.h"
+
+#ifdef USE_ESP32
+#include "esphome/components/uart/uart_component_esp_idf.h"
+#include <driver/uart.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +18,10 @@ static const char *const TAG = "fujitsu_ac";
 
 // Consecutive unanswered requests in POLL before the link is considered lost.
 static const uint8_t MAX_MISSED_RESPONSES = 5;
+
+// Consecutive unanswered handshake requests before the wake-up sequence (§5.1)
+// is sent. Most units answer Init1 straight away, so they never see it.
+static const uint8_t WAKE_UP_AFTER_TIMEOUTS = 3;
 
 // Fixed handshake frames (§5). Stored verbatim including checksum.
 static const uint8_t INIT1_REQUEST[] = {0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFB};
@@ -100,10 +110,71 @@ void FujitsuAC::start_handshake_() {
   this->last_request_time_ = millis() - INTER_REQUEST_MS;
 }
 
-void FujitsuAC::loop() {
-  this->read_uart_();
+void FujitsuAC::start_wake_up_() {
+  // The first run is the one worth seeing; an unplugged unit repeats it forever.
+  if (this->wake_up_count_++ == 0) {
+    ESP_LOGI(TAG, "Unit not answering, sending wake-up sequence (%u s)",
+             (unsigned) ((WAKE_UP_ACTIVE_MS + WAKE_UP_IDLE_MS) / 1000));
+  } else {
+    ESP_LOGD(TAG, "Sending wake-up sequence");
+  }
+  this->set_tx_idle_(false);
+  this->wake_up_ = WakeUp::HOLD_ACTIVE;
+  this->wake_up_phase_start_ = millis();
+}
 
+bool FujitsuAC::run_wake_up_(uint32_t now) {
+  switch (this->wake_up_) {
+    case WakeUp::NONE:
+      return false;
+    case WakeUp::HOLD_ACTIVE:
+      if (now - this->wake_up_phase_start_ >= WAKE_UP_ACTIVE_MS) {
+        this->set_tx_idle_(true);
+        this->wake_up_ = WakeUp::HOLD_IDLE;
+        this->wake_up_phase_start_ = now;
+      }
+      return true;
+    case WakeUp::HOLD_IDLE:
+      if (now - this->wake_up_phase_start_ >= WAKE_UP_IDLE_MS) {
+        this->wake_up_ = WakeUp::NONE;
+        this->start_handshake_();
+        // Nothing the unit sent during the sequence belongs to the handshake.
+        this->rx_index_ = 0;
+        return false;
+      }
+      return true;
+  }
+  return false;
+}
+
+void FujitsuAC::set_tx_idle_(bool idle) {
+#ifdef USE_ESP32
+  // A UART's TX line idles at the mark level; inverting it moves the idle level
+  // to the other rail. Flipping the configured TX inversion therefore holds the
+  // line at the opposite level for as long as nothing is sent.
+  uint32_t inverse = 0;
+  if (this->tx_inverted_ != !idle)
+    inverse |= UART_SIGNAL_TXD_INV;
+  if (this->rx_inverted_)
+    inverse |= UART_SIGNAL_RXD_INV;
+  auto *bus = static_cast<uart::IDFUARTComponent *>(this->parent_);
+  esp_err_t err = uart_set_line_inverse(static_cast<uart_port_t>(bus->get_hw_serial_number()), inverse);
+  if (err != ESP_OK)
+    ESP_LOGW(TAG, "uart_set_line_inverse failed: %s", esp_err_to_name(err));
+#endif
+}
+
+void FujitsuAC::loop() {
   const uint32_t now = millis();
+
+  if (this->run_wake_up_(now)) {
+    // Discard whatever arrives while TX is held.
+    while (this->available() > 0)
+      this->read();
+    return;
+  }
+
+  this->read_uart_();
 
   if (this->waiting_for_response_) {
     if (now - this->last_request_time_ >= RESPONSE_TIMEOUT_MS)
@@ -178,6 +249,7 @@ void FujitsuAC::handle_frame_(const uint8_t *buf, size_t len) {
 
   this->waiting_for_response_ = false;
   this->missed_responses_ = 0;
+  this->handshake_timeouts_ = 0;
   this->status_clear_warning();
 
   switch (this->state_) {
@@ -266,6 +338,12 @@ void FujitsuAC::on_response_timeout_() {
       ESP_LOGW(TAG, "Handshake timeout, retrying until the unit answers");
     this->status_set_warning();
     this->start_handshake_();
+    // Some units (seen on ducted models) ignore the handshake until they get
+    // the wake-up sequence; it then repeats after every few unanswered tries.
+    if (++this->handshake_timeouts_ >= WAKE_UP_AFTER_TIMEOUTS) {
+      this->handshake_timeouts_ = 0;
+      this->start_wake_up_();
+    }
     return;
   }
   ESP_LOGW(TAG, "No response from unit");
@@ -862,6 +940,7 @@ void FujitsuAC::control(const climate::ClimateCall &call) {
 // ---------------------------------------------------------------------------
 void FujitsuAC::dump_config() {
   ESP_LOGCONFIG(TAG, "Fujitsu AC (UART):");
+  ESP_LOGCONFIG(TAG, "  Wake-ups sent:     %u", this->wake_up_count_);
   ESP_LOGCONFIG(TAG, "  Capabilities read: %s", YESNO(this->caps_read_));
   if (this->caps_read_) {
     ESP_LOGCONFIG(TAG, "  Vertical swing:    %s", YESNO(this->cap_supported_(CAP_VERTICAL_SWING)));

@@ -53,9 +53,19 @@ enum class State : uint8_t {
   POLL,             // continuously poll state registers
 };
 
+// Wake-up sequence (§5.1): the TX line is held at the opposite of its idle
+// level, then at its idle level, before the handshake is retried.
+enum class WakeUp : uint8_t {
+  NONE,         // not running
+  HOLD_ACTIVE,  // TX held opposite to idle
+  HOLD_IDLE,    // TX held at idle
+};
+
 // Timing (§8)
 static const uint32_t INTER_REQUEST_MS = 400;
 static const uint32_t RESPONSE_TIMEOUT_MS = 200;
+static const uint32_t WAKE_UP_ACTIVE_MS = 8700;
+static const uint32_t WAKE_UP_IDLE_MS = 11000;
 
 class FujitsuAC : public climate::Climate, public uart::UARTDevice, public Component {
  public:
@@ -66,6 +76,12 @@ class FujitsuAC : public climate::Climate, public uart::UARTDevice, public Compo
 
   void set_outdoor_temperature_sensor(sensor::Sensor *s) { this->outdoor_temperature_sensor_ = s; }
   void set_indoor_temperature_sensor(sensor::Sensor *s) { this->indoor_temperature_sensor_ = s; }
+  // The UART bus's configured pin inversion, needed to restore it after the
+  // wake-up sequence flips the TX inversion.
+  void set_line_inverted(bool tx, bool rx) {
+    this->tx_inverted_ = tx;
+    this->rx_inverted_ = rx;
+  }
 
   // Each child entity maps to a fixed register (protocol.h), so the address is
   // assigned here rather than passed in from the Python codegen.
@@ -119,6 +135,15 @@ class FujitsuAC : public climate::Climate, public uart::UARTDevice, public Compo
   void send_write_(const std::vector<std::pair<uint16_t, uint16_t>> &regs);
   void start_handshake_();
   void send_next_request_();
+
+  // --- wake-up sequence (§5.1) ---
+  void start_wake_up_();
+  // Returns true while the sequence is running and requests must not be sent.
+  bool run_wake_up_(uint32_t now);
+  // Sets the level TX rests at between bytes: its configured idle level, or
+  // the opposite. Done by flipping the UART's TX inversion, so the pin stays
+  // routed to the UART throughout.
+  void set_tx_idle_(bool idle);
 
   // --- RX / parsing (§2.1, §3) ---
   void read_uart_();
@@ -190,6 +215,13 @@ class FujitsuAC : public climate::Climate, public uart::UARTDevice, public Compo
   uint8_t cap_batch_idx_{0};
   uint8_t state_batch_idx_{0};
   uint8_t missed_responses_{0};  // consecutive POLL timeouts
+  uint8_t handshake_timeouts_{0};  // consecutive unanswered Init1/Init2 requests
+
+  bool tx_inverted_{false};
+  bool rx_inverted_{false};
+  WakeUp wake_up_{WakeUp::NONE};
+  uint32_t wake_up_phase_start_{0};
+  uint16_t wake_up_count_{0};
 
   // Pending writes and the addresses to read back after a write (§7). Each
   // queue entry is one frame: usually a single register, but airflow position

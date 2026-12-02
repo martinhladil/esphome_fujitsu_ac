@@ -197,6 +197,22 @@ unit → controller:  01 00 00 00 01 01 FF FC          (expected: status 0x01)
 
 After a successful Init 2 the link is established and register polling begins.
 
+### 5.1 Wake-up sequence
+
+Some units ignore Init 1 entirely until the controller has sent a wake-up
+sequence on its TX line. The sequence, as levels on the controller's TX pin
+with the usual inverted wiring:
+
+1. Hold TX high (the opposite of the inverted idle level) for 8.7 s.
+2. Hold TX low (idle) for 11 s.
+3. Start the UART and send Init 1.
+
+Units that answer Init 1 without it are not affected by receiving it.
+
+A controller can send the sequence only once a few consecutive Init 1
+requests go unanswered, so units that answer straight away don't wait the
+extra 20 s, and repeat it for as long as the unit stays silent.
+
 ---
 
 ## 6. Reading Registers (`CMD = 0x03`)
