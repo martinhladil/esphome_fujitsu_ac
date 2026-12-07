@@ -248,7 +248,9 @@ This component exists because of
 [Benas09/FujitsuAC](https://github.com/Benas09/FujitsuAC) by Benas Ragauskas,
 the original reverse-engineering of this bus. The framing, handshake, register
 map and value encodings used here all come from that work and from the wider
-community that captured and shared bus traces.
+community that captured and shared bus traces. Upstream protocol fixes are
+reviewed and ported by hand; [docs/UPSTREAM.md](docs/UPSTREAM.md) records the
+last reviewed release and what was ported.
 
 This repository is not affiliated with or maintained alongside the original
 project. If you want a complete standalone firmware with MQTT autodiscovery,
