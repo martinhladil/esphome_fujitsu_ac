@@ -45,6 +45,8 @@ climate:
       name: "Outdoor Temperature"
     indoor_temperature:
       name: "Indoor Temperature"
+    defrosting:
+      name: "Defrosting"
 
 # Optional extra entities. Each is gated by a capability flag on the unit; a
 # model that doesn't support a feature will simply ignore writes to it.

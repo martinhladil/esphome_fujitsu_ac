@@ -5,6 +5,7 @@
 #include "esphome/components/climate/climate.h"
 #include "esphome/components/uart/uart.h"
 #include "esphome/components/sensor/sensor.h"
+#include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/select/select.h"
 
@@ -66,6 +67,7 @@ class FujitsuAC : public climate::Climate, public uart::UARTDevice, public Compo
 
   void set_outdoor_temperature_sensor(sensor::Sensor *s) { this->outdoor_temperature_sensor_ = s; }
   void set_indoor_temperature_sensor(sensor::Sensor *s) { this->indoor_temperature_sensor_ = s; }
+  void set_defrosting_binary_sensor(binary_sensor::BinarySensor *s) { this->defrosting_binary_sensor_ = s; }
 
   // Each child entity maps to a fixed register (protocol.h), so the address is
   // assigned here rather than passed in from the Python codegen.
@@ -142,7 +144,8 @@ class FujitsuAC : public climate::Climate, public uart::UARTDevice, public Compo
   // --- state mirror -> climate / sensors ---
   void publish_from_mirror_();
   // Home Assistant's action badge. The bus carries no compressor state, so this
-  // is inferred from the mode and the indoor/target temperature pair.
+  // is inferred from the mode and the indoor/target temperature pair, except
+  // for defrosting, which the unit reports directly.
   climate::ClimateAction current_action_() const;
   void publish_switch_(FujitsuACSwitch *sw, uint16_t addr);
   void publish_vane_(FujitsuACVaneSelect *sel, uint16_t addr);
@@ -162,6 +165,7 @@ class FujitsuAC : public climate::Climate, public uart::UARTDevice, public Compo
   // --- members ---
   sensor::Sensor *outdoor_temperature_sensor_{nullptr};
   sensor::Sensor *indoor_temperature_sensor_{nullptr};
+  binary_sensor::BinarySensor *defrosting_binary_sensor_{nullptr};
 
   // Optional child entities (§9.3 feature registers, §10.4 airflow position).
   FujitsuACSwitch *coil_dry_switch_{nullptr};

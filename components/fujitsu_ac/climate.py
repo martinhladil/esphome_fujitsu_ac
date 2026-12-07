@@ -2,9 +2,10 @@
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import climate, sensor, uart
+from esphome.components import binary_sensor, climate, sensor, uart
 from esphome.const import (
     CONF_ID,
+    DEVICE_CLASS_RUNNING,
     DEVICE_CLASS_TEMPERATURE,
     STATE_CLASS_MEASUREMENT,
     UNIT_CELSIUS,
@@ -14,11 +15,13 @@ from . import FujitsuAC
 
 DEPENDENCIES = ["uart"]
 # Auto-load the base components used by this hub's entities (temperature
-# sensors, plus the optional switch / select platforms).
-AUTO_LOAD = ["sensor", "switch", "select"]
+# sensors, the defrosting binary sensor, plus the optional switch / select
+# platforms).
+AUTO_LOAD = ["sensor", "binary_sensor", "switch", "select"]
 
 CONF_OUTDOOR_TEMPERATURE = "outdoor_temperature"
 CONF_INDOOR_TEMPERATURE = "indoor_temperature"
+CONF_DEFROSTING = "defrosting"
 
 
 def _temperature_sensor_schema():
@@ -36,6 +39,10 @@ CONFIG_SCHEMA = (
         {
             cv.Optional(CONF_OUTDOOR_TEMPERATURE): _temperature_sensor_schema(),
             cv.Optional(CONF_INDOOR_TEMPERATURE): _temperature_sensor_schema(),
+            cv.Optional(CONF_DEFROSTING): binary_sensor.binary_sensor_schema(
+                device_class=DEVICE_CLASS_RUNNING,
+                icon="mdi:snowflake-melt",
+            ),
         }
     )
     .extend(uart.UART_DEVICE_SCHEMA)
@@ -65,3 +72,6 @@ async def to_code(config):
     if CONF_INDOOR_TEMPERATURE in config:
         sens = await sensor.new_sensor(config[CONF_INDOOR_TEMPERATURE])
         cg.add(var.set_indoor_temperature_sensor(sens))
+    if CONF_DEFROSTING in config:
+        sens = await binary_sensor.new_binary_sensor(config[CONF_DEFROSTING])
+        cg.add(var.set_defrosting_binary_sensor(sens))

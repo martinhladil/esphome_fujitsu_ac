@@ -47,4 +47,4 @@ outside the protocol and UART layer are not listed.
 | 1.4.9    | `51703e3` | Airflow select showed "unknown"/"1" for closed and swing | Not needed: ours has explicit "Closed" and "Swing" options                                             |
 | 1.4.9    | `a76277a` | Minimum heat enabled, climate minimum 18 → 16 °C         | Not needed: ours already has both                                                                      |
 | 1.4.11   | `f33119e` | Climate entity re-registration condition                 | Not applicable: MQTT discovery                                                                         |
-| 1.4.12   | `406d5c5` | Register `0x2021` is Defrosting (0 = off, 1 = on)        | Open                                                                                                   |
+| 1.4.12   | `406d5c5` | Register `0x2021` is Defrosting (0 = off, 1 = on)        | Ported, also drives the climate action                                                                 |

@@ -68,6 +68,7 @@ enum Register : uint16_t {
   REG_OUTDOOR_LOW_NOISE = 0x1121,
   REG_COIL_DRY = 0x1144,
   REG_OUTDOOR_TEMP = 0x2020,    // signed offset-encoded (§10.8)
+  REG_DEFROSTING = 0x2021,      // 0=Off, 1=On (§10.9)
 };
 
 // ---------------------------------------------------------------------------

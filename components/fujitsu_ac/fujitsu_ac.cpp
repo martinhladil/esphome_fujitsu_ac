@@ -32,7 +32,7 @@ static const uint16_t STATE_BATCH_A[] = {REG_POWER, REG_MODE,    REG_SETPOINT, R
                                          REG_SWING_H, REG_VANE_V, REG_VANE_H,   REG_INDOOR_TEMP};
 static const uint16_t STATE_BATCH_B[] = {REG_ECONOMY,           REG_MINIMUM_HEAT,      REG_HUMAN_SENSOR,
                                          REG_ENERGY_SAVING_FAN, REG_POWERFUL,          REG_OUTDOOR_LOW_NOISE,
-                                         REG_COIL_DRY,          REG_OUTDOOR_TEMP};
+                                         REG_COIL_DRY,          REG_OUTDOOR_TEMP,      REG_DEFROSTING};
 
 template<typename T, size_t N> static constexpr size_t array_len(const T (&)[N]) { return N; }
 
@@ -570,6 +570,11 @@ void FujitsuAC::publish_from_mirror_() {
       this->outdoor_temperature_sensor_->publish_state(t);
   }
 
+  // Defrost cycle (§10.9). Any value other than Off/On leaves the last state.
+  if (this->defrosting_binary_sensor_ != nullptr && this->reg_(REG_DEFROSTING, v) &&
+      (v == ON_VALUE || v == OFF_VALUE))
+    this->defrosting_binary_sensor_->publish_state(v == ON_VALUE);  // no-op when unchanged
+
   // Inferred activity — depends on the mode and both temperatures set above.
   this->action = this->current_action_();
 
@@ -614,9 +619,14 @@ climate::ClimateAction FujitsuAC::current_action_() const {
   // possibly wrong idle.
   const bool have_temps = !std::isnan(current) && !std::isnan(target);
 
+  if (this->mode == climate::CLIMATE_MODE_OFF)
+    return climate::CLIMATE_ACTION_OFF;
+  // The one activity the unit reports outright (§10.9): while the outdoor coil
+  // is being defrosted the unit is not heating, whatever the temperatures say.
+  if (this->mirror_on_(REG_DEFROSTING))
+    return climate::CLIMATE_ACTION_DEFROSTING;
+
   switch (this->mode) {
-    case climate::CLIMATE_MODE_OFF:
-      return climate::CLIMATE_ACTION_OFF;
     case climate::CLIMATE_MODE_FAN_ONLY:
       return climate::CLIMATE_ACTION_FAN;
     case climate::CLIMATE_MODE_DRY:
@@ -885,6 +895,7 @@ void FujitsuAC::dump_config() {
   LOG_CLIMATE("  ", "Climate", this);
   LOG_SENSOR("  ", "Indoor Temperature", this->indoor_temperature_sensor_);
   LOG_SENSOR("  ", "Outdoor Temperature", this->outdoor_temperature_sensor_);
+  LOG_BINARY_SENSOR("  ", "Defrosting", this->defrosting_binary_sensor_);
 }
 
 }  // namespace fujitsu_ac

@@ -22,10 +22,10 @@ See [Credits](#credits).
   (Auto / Quiet / Low / Medium / High), target temperature in 0.5 °C steps,
   vertical and horizontal swing, current indoor temperature.
 - **Presets:** ECO (Economy) and BOOST (Powerful).
-- **Action:** the heating / cooling / drying / fan / idle / off state Home
-  Assistant shows on the climate card. See [Limitations](#limitations) for how
-  it is derived.
-- **Sensors:** indoor and outdoor temperature.
+- **Action:** the heating / cooling / drying / fan / defrosting / idle / off
+  state Home Assistant shows on the climate card. See
+  [Limitations](#limitations) for how it is derived.
+- **Sensors:** indoor and outdoor temperature, defrosting.
 - **Switches:** coil dry, outdoor low noise, minimum heat (10 °C), energy
   saving fan, human sensor.
 - **Selects:** vertical and horizontal vane position.
@@ -153,6 +153,7 @@ plus:
 | `uart_id` | The UART bus connected to the unit. Must be 9600 baud, 8N1; this is checked at compile time. |
 | `indoor_temperature` | Optional [sensor](https://esphome.io/components/sensor/) for the indoor unit's room temperature reading. |
 | `outdoor_temperature` | Optional sensor for the outdoor unit's temperature reading. |
+| `defrosting` | Optional [binary sensor](https://esphome.io/components/binary_sensor/), on while the outdoor unit runs a defrost cycle in heating. |
 
 ### `switch`
 
@@ -203,7 +204,7 @@ Set the logger level to `VERBOSE` to see individual frames.
 
 - **The action is inferred.** The bus carries no compressor state, so the
   action is derived from the mode and the gap between indoor temperature and
-  setpoint. In Cool and Heat it stays active until the room is 0.5 °C past the
+  setpoint; only defrosting is reported by the unit itself. In Cool and Heat it stays active until the room is 0.5 °C past the
   setpoint; in Auto it is idle within ±0.5 °C. Treat it as a display hint, not
   a measurement.
 - **Setpoint range depends on the mode.** Heat accepts 16–30 °C; Cool, Dry and

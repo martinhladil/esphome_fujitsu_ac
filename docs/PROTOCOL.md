@@ -387,7 +387,7 @@ unsupported (hide the entity); otherwise treat the value as a position count
 | `0x1400`–`0x1406`, `0x140E` | Register33–40 | unknown / internal |
 | `0x2000` | Register41  | unknown / internal             |
 | `0x2020` | OutdoorTemp | outdoor temperature, offset encoding |
-| `0x2021` | Register43  | unknown / internal             |
+| `0x2021` | Defrosting  | 1 while the outdoor unit is defrosting (§10.9) |
 | `0xF001` | Register44  | unknown / internal             |
 
 ### 9.5 Example address groupings
@@ -525,6 +525,17 @@ Same offset encoding, but **signed** (can be negative):
 `0xFFFF` means "no reading" here as well (§10.7). Because this register is
 signed the sentinel decodes to a plausible −50.3 °C, so it has to be filtered
 explicitly.
+
+### 10.9 Defrosting (`0x2021`)
+
+Read-only. Set while the unit runs a defrost cycle: in heating, frost builds on
+the outdoor coil and the unit periodically reverses to melt it, pausing heat to
+the room for a few minutes.
+
+| Value    | Meaning |
+|----------|---------|
+| `0x0000` | Not defrosting |
+| `0x0001` | Defrosting     |
 
 ---
 
